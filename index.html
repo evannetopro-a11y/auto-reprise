@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoReprise Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#f97316', dark: '#ea580c', light: '#fb923c' }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { background: #0d0d0d; color: #f5f5f5; font-family: 'Inter', system-ui, sans-serif; margin: 0; }
+
+    .plate-font { font-family: 'Courier New', monospace; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; }
+
+    .card { background: #1c1c1e; border: 1px solid #2c2c2e; border-radius: 16px; }
+    .card-sm { background: #141414; border: 1px solid #2c2c2e; border-radius: 12px; }
+
+    .btn-primary { background: #f97316; color: #fff; border: none; cursor: pointer; font-weight: 700; border-radius: 12px; transition: all .18s; font-family: inherit; }
+    .btn-primary:hover:not(:disabled) { background: #ea580c; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(249,115,22,.3); }
+    .btn-primary:disabled { background: #2c2c2e; color: #555; cursor: not-allowed; }
+
+    .btn-ghost { background: transparent; color: #f97316; border: 1.5px solid #f97316; cursor: pointer; font-weight: 600; border-radius: 12px; transition: all .18s; font-family: inherit; }
+    .btn-ghost:hover { background: rgba(249,115,22,.08); }
+
+    .input-base { background: #1c1c1e; border: 1.5px solid #2c2c2e; color: #f5f5f5; border-radius: 10px; outline: none; font-family: inherit; transition: border-color .2s; width: 100%; }
+    .input-base:focus { border-color: #f97316; }
+
+    .tab-btn { background: none; border: none; cursor: pointer; font-weight: 500; padding: 7px 14px; border-radius: 8px; transition: all .2s; color: #6b7280; font-family: inherit; font-size: .875rem; }
+    .tab-btn.active { background: #2c2c2e; color: #f97316; }
+
+    .star-btn { background: none; border: none; cursor: pointer; padding: 2px 3px; line-height: 1; transition: transform .12s; }
+    .star-btn:hover { transform: scale(1.25); }
+
+    .price-hero { background: linear-gradient(135deg, #1c1c1e, #0d0d0d); border: 2px solid #f97316; border-radius: 20px; }
+
+    .fade-in { animation: fi .35s ease-out both; }
+    @keyframes fi { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+    .spinner { width: 20px; height: 20px; border: 2.5px solid #3a3a3c; border-top-color: #f97316; border-radius: 50%; animation: sp .75s linear infinite; display: inline-block; }
+    @keyframes sp { to { transform: rotate(360deg); } }
+
+    .step-bar { height: 3px; border-radius: 9px; transition: background .3s; }
+    .step-bar.done { background: #f97316; }
+    .step-bar.todo { background: #2c2c2e; }
+
+    .repair-row:nth-child(odd) { background: rgba(255,255,255,.02); border-radius: 6px; }
+
+    .history-card { background: #1c1c1e; border: 1px solid #2c2c2e; border-radius: 14px; cursor: pointer; transition: border-color .2s, transform .15s; width: 100%; text-align: left; font-family: inherit; color: inherit; }
+    .history-card:hover { border-color: rgba(249,115,22,.5); transform: translateY(-1px); }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; color: #111 !important; }
+      .card, .card-sm, .price-hero { background: #fff !important; border-color: #e5e7eb !important; }
+    }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+// ─── Config ────────────────────────────────────────────────────────────────
+
+const SK_API   = 'ar_api_key';
+const SK_TOKEN = 'ar_siv_token';
+const SK_HIS   = 'ar_history';
+const DEMO_TOKEN = 'TokenDemo2026B';
+const MAX_H  = 10;
+const MODEL  = 'claude-sonnet-4-6';
+
+const SECTIONS = [
+  {
+    id: 'carrosserie', label: 'Carrosserie', icon: '🚗',
+    badge: { bg: '#1e3a5f', color: '#60a5fa' },
+    items: [
+      { id: 'rayures',   label: 'Rayures / impacts'       },
+      { id: 'bosses',    label: 'Bosses / enfoncements'   },
+      { id: 'parechocs', label: 'Pare-chocs AV / AR'      },
+      { id: 'vitres',    label: 'Vitres / optiques'       },
+      { id: 'jantes',    label: 'Jantes'                  },
+    ],
+  },
+  {
+    id: 'mecanique', label: 'Mécanique', icon: '⚙️',
+    badge: { bg: '#3b2f00', color: '#fbbf24' },
+    items: [
+      { id: 'revision',  label: 'Révisions (carnet)'         },
+      { id: 'courroie',  label: 'Courroie distribution'      },
+      { id: 'freins',    label: 'Freins'                     },
+      { id: 'pneus',     label: 'Pneumatiques (4 roues)'     },
+      { id: 'clim',      label: 'Climatisation'              },
+      { id: 'voyants',   label: 'Voyants tableau de bord'    },
+    ],
+  },
+  {
+    id: 'interieur', label: 'Intérieur', icon: '🪑',
+    badge: { bg: '#0f2e1a', color: '#4ade80' },
+    items: [
+      { id: 'sieges',       label: 'Sièges / sellerie'            },
+      { id: 'tableau',      label: 'TB de bord / plastiques'      },
+      { id: 'moquettes',    label: 'Moquettes / tapis'            },
+      { id: 'electronique', label: 'Équipements électroniques'    },
+    ],
+  },
+];
+
+const R_LABELS = ['', 'Mauvais', 'Médiocre', 'Correct', 'Bon', 'Excellent'];
+const R_COLORS = ['', '#ef4444', '#f97316', '#eab308', '#a3e635', '#22c55e'];
+
+function initCond() {
+  const c = {};
+  SECTIONS.forEach(s => s.items.forEach(i => (c[i.id] = 3)));
+  return c;
+}
+
+// ─── API ──────────────────────────────────────────────────────────────────
+
+async function callClaude(apiKey, messages, system) {
+  let r;
+  try {
+    r = await fetch('/api/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ model: MODEL, max_tokens: 2048, system, messages }),
+    });
+  } catch(fetchErr) {
+    throw new Error('Serveur local injoignable. Assurez-vous d\'avoir lancé server.py. (Détail : ' + fetchErr.message + ')');
+  }
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    const msg = e?.error?.message || '';
+    if (r.status === 401) throw new Error('Clé API incorrecte ou révoquée (401).');
+    if (r.status === 403) throw new Error('Accès refusé — clé sans permission (403).');
+    if (r.status === 429) throw new Error('Quota dépassé ou trop de requêtes (429).');
+    throw new Error(msg || `Erreur serveur ${r.status}`);
+  }
+  return (await r.json()).content[0].text;
+}
+
+async function lookupPlate(plate, token) {
+  const immat = plate.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  let r;
+  try {
+    r = await fetch(`/api/plaque?immat=${encodeURIComponent(immat)}&token=${encodeURIComponent(token)}`);
+  } catch(e) {
+    throw new Error('Serveur local injoignable. Lancez server.py. (' + e.message + ')');
+  }
+  const j = await r.json().catch(() => ({}));
+  const d = j.data || {};
+  if (d.erreur || j.code_erreur !== 200 || !d.marque) {
+    return { found: false, message: d.erreur || j.message || 'Plaque introuvable dans la base SIV.' };
+  }
+  // Année = date de 1ère circulation
+  let annee = '';
+  if (d.date1erCir_us) annee = parseInt(d.date1erCir_us.slice(0, 4));
+  const motor = [d.version, d.puisFiscReelCH, d.energieNGC].filter(Boolean).join(' · ');
+  return {
+    found: true,
+    marque: d.marque,
+    modele: d.modele || d.modele_en || '',
+    annee,
+    motorisation: motor || d.type_moteur || 'Non précisée',
+    carburant: d.energieNGC || '',
+    puissance_fiscale: d.puisFisc || '',
+    co2: d.co2 || '',
+    vin: d.vin || '',
+    couleur: d.couleur || '',
+    photo: d.photo_modele || '',
+    logo: d.logo_marque || '',
+  };
+}
+
+async function estimatePrice(apiKey, vehicle, conditions) {
+  const lines = SECTIONS.map(s =>
+    s.label + ':\n' + s.items.map(i =>
+      `  - ${i.label}: ${conditions[i.id]}/5 (${R_LABELS[conditions[i.id]]})`
+    ).join('\n')
+  ).join('\n');
+
+  const sys = `Tu es expert en reprise de véhicules d'occasion pour un professionnel automobile en France. Réponds UNIQUEMENT avec JSON valide, sans markdown ni backticks.`;
+  const prompt = `Véhicule : ${vehicle.marque} ${vehicle.modele} ${vehicle.annee} — ${vehicle.motorisation}${vehicle.kilometrage ? ` — ${vehicle.kilometrage.toLocaleString('fr-FR')} km` : ''}
+
+État :
+${lines}
+
+Fournis l'estimation JSON exacte (montants en euros entiers) :
+{"vehicule":{"marque":"","modele":"","annee":0,"motorisation":""},"prix_marche_argus":0,"prix_marche_leboncoin":0,"prix_marche_lacentrale":0,"prix_marche_moyen":0,"frais_remise_en_etat":[{"poste":"","montant_min":0,"montant_max":0}],"total_frais_min":0,"total_frais_max":0,"marge_professionnelle":0,"prix_reprise_conseille":0,"prix_reprise_max_absolu":0,"commentaire":"","points_attention":[""]}`;
+
+  const txt = await callClaude(apiKey, [{ role: 'user', content: prompt }], sys);
+  return JSON.parse(txt.trim().replace(/^```(?:json)?|```$/g, '').trim());
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────
+
+const eur = n => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+
+function fmtPlate(raw) {
+  const c = raw.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 7);
+  if (c.length <= 2) return c;
+  if (c.length <= 5) return c.slice(0,2) + '-' + c.slice(2);
+  return c.slice(0,2) + '-' + c.slice(2,5) + '-' + c.slice(5);
+}
+
+const validPlate = p => /^[A-Z]{2}-\d{3}-[A-Z]{2}$/.test(p);
+
+function saveHistory(entry) {
+  const h = JSON.parse(localStorage.getItem(SK_HIS) || '[]');
+  h.unshift({ ...entry, id: Date.now(), date: new Date().toISOString() });
+  localStorage.setItem(SK_HIS, JSON.stringify(h.slice(0, MAX_H)));
+}
+
+const getHistory = () => JSON.parse(localStorage.getItem(SK_HIS) || '[]');
+
+// ─── ApiKeySetup ─────────────────────────────────────────────────────────
+
+function ApiKeySetup({ onSave }) {
+  const [key, setKey]       = useState('');
+  const [show, setShow]     = useState(false);
+  const [error, setError]   = useState('');
+  const [busy, setBusy]     = useState(false);
+
+  async function save() {
+    const k = key.trim();
+    if (!k.startsWith('sk-ant-')) { setError('La clé doit commencer par "sk-ant-"'); return; }
+    setBusy(true); setError('');
+    try {
+      await callClaude(k, [{ role: 'user', content: 'ok' }], 'Réponds juste "ok".');
+      localStorage.setItem(SK_API, k);
+      onSave(k);
+    } catch(e) { setError('Clé invalide : ' + e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ width: '100%', maxWidth: 420 }} className="fade-in">
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <div style={{ fontSize: 52, marginBottom: 12 }}>🔑</div>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#fff', margin: 0 }}>Configuration API</h1>
+          <p style={{ color: '#9ca3af', fontSize: '.875rem', marginTop: 8, lineHeight: 1.6 }}>
+            Entrez votre clé API Anthropic pour utiliser l'application.<br/>
+            Elle sera stockée localement dans votre navigateur.
+          </p>
+        </div>
+        <div className="card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 600, color: '#d1d5db', marginBottom: 8 }}>
+              Clé API Anthropic
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type={show ? 'text' : 'password'}
+                value={key}
+                onChange={e => { setKey(e.target.value); setError(''); }}
+                onKeyDown={e => e.key === 'Enter' && save()}
+                placeholder="sk-ant-api03-..."
+                className="input-base"
+                style={{ padding: '12px 48px 12px 14px', fontSize: '.875rem', fontFamily: 'monospace' }}
+              />
+              <button
+                onClick={() => setShow(!show)}
+                style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem' }}
+                aria-label={show ? 'Masquer' : 'Afficher'}
+              >{show ? '🙈' : '👁️'}</button>
+            </div>
+          </div>
+          {error && (
+            <div style={{ background: 'rgba(239,68,68,.1)', border: '1px solid rgba(239,68,68,.3)', borderRadius: 10, padding: '10px 14px', color: '#f87171', fontSize: '.85rem' }}>
+              ⚠️ {error}
+            </div>
+          )}
+          <button onClick={save} disabled={!key.trim() || busy} className="btn-primary" style={{ padding: '14px', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            {busy ? <><span className="spinner" />Vérification...</> : 'Valider et continuer →'}
+          </button>
+          <p style={{ textAlign: 'center', fontSize: '.75rem', color: '#6b7280', margin: 0 }}>
+            Obtenez votre clé sur <span style={{ color: '#f97316' }}>console.anthropic.com</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── PlateInput ───────────────────────────────────────────────────────────
+
+// Champ de saisie réutilisable
+function Field({ label, value, onChange, placeholder, type = 'text' }) {
+  return (
+    <div>
+      <label style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#d1d5db', marginBottom: 6 }}>{label}</label>
+      <input type={type} value={value} onChange={onChange} placeholder={placeholder}
+        className="input-base" style={{ padding: '11px 14px', fontSize: '.9rem' }} />
+    </div>
+  );
+}
+
+function PlateInput({ onFound }) {
+  const [plate, setPlate]     = useState('');
+  const [marque, setMarque]   = useState('');
+  const [modele, setModele]   = useState('');
+  const [annee, setAnnee]     = useState('');
+  const [motor, setMotor]     = useState('');
+  const [extra, setExtra]     = useState(null);   // données SIV brutes utiles
+  const [busy, setBusy]       = useState(false);
+  const [error, setError]     = useState('');
+  const [info, setInfo]       = useState('');
+
+  function onPlateChange(e) { setPlate(fmtPlate(e.target.value)); setError(''); setInfo(''); }
+
+  async function search() {
+    if (!validPlate(plate)) { setError('Format invalide — utilisez le format AA-123-AA'); return; }
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const token = localStorage.getItem(SK_TOKEN) || DEMO_TOKEN;
+      const v = await lookupPlate(plate, token);
+      if (!v.found) { setError(v.message); return; }
+      setMarque(v.marque);
+      setModele(v.modele);
+      setAnnee(v.annee ? String(v.annee) : '');
+      setMotor(v.motorisation);
+      setExtra(v);
+      setInfo('✓ Véhicule identifié — vérifiez puis continuez.');
+    } catch(e) { setError('Erreur : ' + e.message); }
+    finally { setBusy(false); }
+  }
+
+  function submit() {
+    if (!marque.trim() || !modele.trim() || !annee.trim()) {
+      setError('Renseignez au minimum la marque, le modèle et l\'année.');
+      return;
+    }
+    onFound({
+      ...(extra || {}),
+      found: true,
+      marque: marque.trim(),
+      modele: modele.trim(),
+      annee: parseInt(annee) || annee.trim(),
+      motorisation: motor.trim() || 'Non précisée',
+      plate: plate || '—',
+    });
+  }
+
+  const ok = marque.trim() && modele.trim() && annee.trim();
+
+  return (
+    <div className="fade-in">
+      <div style={{ textAlign: 'center', marginBottom: 24 }}>
+        <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: '#fff', margin: 0 }}>Identifier le véhicule</h2>
+        <p style={{ color: '#9ca3af', fontSize: '.875rem', marginTop: 6 }}>Recherche par plaque (SIV) ou saisie manuelle</p>
+      </div>
+
+      <div className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {/* Recherche plaque SIV */}
+        <div>
+          <label style={{ display: 'block', fontSize: '.8rem', fontWeight: 600, color: '#d1d5db', marginBottom: 6 }}>Plaque d'immatriculation</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input type="text" value={plate} onChange={onPlateChange}
+              onKeyDown={e => e.key === 'Enter' && validPlate(plate) && search()}
+              placeholder="AA-123-AA" maxLength={9}
+              className="input-base plate-font" style={{ padding: '12px 14px', textAlign: 'center', fontSize: '1.2rem', flex: 1 }} />
+            <button onClick={search} disabled={!validPlate(plate) || busy} className="btn-primary"
+              style={{ padding: '0 18px', fontSize: '.9rem', whiteSpace: 'nowrap' }}>
+              {busy ? <span className="spinner" /> : '🔍 SIV'}
+            </button>
+          </div>
+        </div>
+
+        {info && <div style={{ background: 'rgba(34,197,94,.1)', border: '1px solid rgba(34,197,94,.3)', borderRadius: 10, padding: '8px 14px', color: '#4ade80', fontSize: '.82rem' }}>{info}</div>}
+
+        {/* Aperçu photo/logo si dispo */}
+        {extra && extra.photo && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#141414', borderRadius: 10, padding: 10 }}>
+            <img src={extra.photo} alt="" style={{ height: 48, borderRadius: 6 }} onError={e => e.target.style.display='none'} />
+            <div style={{ fontSize: '.75rem', color: '#9ca3af', lineHeight: 1.5 }}>
+              {extra.couleur && <div>Couleur : {extra.couleur}</div>}
+              {extra.co2 && <div>CO₂ : {extra.co2} g/km · {extra.puissance_fiscale} CV fisc.</div>}
+            </div>
+          </div>
+        )}
+
+        <div style={{ height: 1, background: '#2c2c2e', margin: '2px 0' }} />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Field label="Marque *"  value={marque} onChange={e => { setMarque(e.target.value); setError(''); }} placeholder="Renault" />
+          <Field label="Modèle *"  value={modele} onChange={e => { setModele(e.target.value); setError(''); }} placeholder="Clio IV" />
+          <Field label="Année *"   value={annee}  onChange={e => { setAnnee(e.target.value.replace(/\D/g,'').slice(0,4)); setError(''); }} placeholder="2016" />
+          <Field label="Motorisation" value={motor} onChange={e => setMotor(e.target.value)} placeholder="1.5 dCi 90" />
+        </div>
+
+        {error && <div style={{ background: 'rgba(239,68,68,.1)', border: '1px solid rgba(239,68,68,.3)', borderRadius: 10, padding: '10px 14px', color: '#f87171', fontSize: '.85rem' }}>⚠️ {error}</div>}
+
+        <button onClick={submit} disabled={!ok} className="btn-primary" style={{ padding: '14px', fontSize: '1rem' }}>
+          Continuer →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── StarRating ───────────────────────────────────────────────────────────
+
+function StarRating({ value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 2 }} role="group">
+      {[1,2,3,4,5].map(s => (
+        <button key={s} className="star-btn" onClick={() => onChange(s)} title={R_LABELS[s]} aria-label={`${s} — ${R_LABELS[s]}`} style={{ fontSize: '1.35rem' }}>
+          <span style={{ color: s <= value ? '#f97316' : '#3a3a3c' }}>★</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ─── ConditionForm ────────────────────────────────────────────────────────
+
+function ConditionForm({ vehicle, onEstimate, apiKey, onBack }) {
+  const [cond, setCond]     = useState(initCond);
+  const [km, setKm]         = useState('');
+  const [busy, setBusy]     = useState(false);
+  const [error, setError]   = useState('');
+
+  const setR = (id, v) => setCond(p => ({ ...p, [id]: v }));
+
+  const avg = (Object.values(cond).reduce((a,b)=>a+b,0) / Object.values(cond).length).toFixed(1);
+
+  async function estimate() {
+    setBusy(true); setError('');
+    try {
+      const veh = { ...vehicle, kilometrage: km ? parseInt(km) : null };
+      const res = await estimatePrice(apiKey, veh, cond);
+      saveHistory({ plate: vehicle.plate, vehicle: veh, conditions: cond, result: res });
+      onEstimate(res, veh);
+    } catch(e) { setError("Erreur d'estimation : " + e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Vehicle card */}
+      <div className="card" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ fontSize: 28 }}>🚘</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p style={{ fontWeight: 700, color: '#fff', margin: 0, fontSize: '.95rem' }}>{vehicle.marque} {vehicle.modele}</p>
+          <p style={{ color: '#9ca3af', fontSize: '.8rem', margin: '2px 0 0' }}>{vehicle.annee} · {vehicle.motorisation}</p>
+          <p style={{ color: '#f97316', fontFamily: 'monospace', fontSize: '.75rem', margin: '3px 0 0' }}>{vehicle.plate}</p>
+        </div>
+        <button onClick={onBack} className="no-print" style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '.8rem', fontFamily: 'inherit' }}>✎ Modifier</button>
+      </div>
+
+      {/* Mileage */}
+      <div className="card" style={{ padding: 14 }}>
+        <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 600, color: '#d1d5db', marginBottom: 8 }}>Kilométrage (optionnel)</label>
+        <input type="text" value={km} onChange={e => setKm(e.target.value.replace(/\D/g,''))} placeholder="Ex : 85 000" className="input-base" style={{ padding: '10px 14px', fontSize: '.9rem' }} />
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 2px' }}>
+        <span style={{ fontSize: '.85rem', fontWeight: 600, color: '#d1d5db' }}>État du véhicule</span>
+        <span style={{ fontSize: '.85rem', color: '#f97316', fontWeight: 700 }}>Moy. {avg}/5</span>
+      </div>
+
+      {/* Sections */}
+      {SECTIONS.map(sec => (
+        <div key={sec.id} className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <span style={{ fontSize: '1.1rem' }}>{sec.icon}</span>
+            <span style={{ background: sec.badge.bg, color: sec.badge.color, padding: '2px 10px', borderRadius: 20, fontSize: '.7rem', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase' }}>
+              {sec.label}
+            </span>
+          </div>
+          {sec.items.map(item => (
+            <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '.875rem', color: '#d1d5db', flex: 1, minWidth: 0 }}>{item.label}</span>
+              <span style={{ fontSize: '.75rem', fontWeight: 600, color: R_COLORS[cond[item.id]], width: 60, textAlign: 'right', flexShrink: 0 }}>{R_LABELS[cond[item.id]]}</span>
+              <StarRating value={cond[item.id]} onChange={v => setR(item.id, v)} />
+            </div>
+          ))}
+        </div>
+      ))}
+
+      {error && <div style={{ background: 'rgba(239,68,68,.1)', border: '1px solid rgba(239,68,68,.3)', borderRadius: 10, padding: '10px 14px', color: '#f87171', fontSize: '.85rem' }}>⚠️ {error}</div>}
+
+      <button onClick={estimate} disabled={busy} className="btn-primary" style={{ padding: '16px', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        {busy ? <><span className="spinner" />Estimation en cours...</> : '💶 Estimer le prix de reprise'}
+      </button>
+    </div>
+  );
+}
+
+// ─── EstimationResult ────────────────────────────────────────────────────
+
+function EstimationResult({ result: r, vehicle: v, onNew }) {
+  return (
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Vehicle */}
+      <div className="card" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ fontSize: 28 }}>🚘</span>
+        <div>
+          <p style={{ fontWeight: 700, color: '#fff', margin: 0 }}>{v.marque} {v.modele} {v.annee}</p>
+          <p style={{ color: '#9ca3af', fontSize: '.8rem', margin: '2px 0 0' }}>
+            {v.motorisation}{v.kilometrage ? ` · ${v.kilometrage.toLocaleString('fr-FR')} km` : ''}
+          </p>
+          <p style={{ color: '#f97316', fontFamily: 'monospace', fontSize: '.75rem', margin: '3px 0 0' }}>{v.plate}</p>
+        </div>
+      </div>
+
+      {/* HERO — Prix conseillé */}
+      <div className="price-hero" style={{ padding: '28px 20px', textAlign: 'center' }}>
+        <p style={{ fontSize: '.7rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#f97316', margin: '0 0 6px' }}>Prix de reprise conseillé</p>
+        <p style={{ fontSize: '3.4rem', fontWeight: 900, color: '#fff', margin: '0 0 6px', lineHeight: 1 }}>{eur(r.prix_reprise_conseille)}</p>
+        <p style={{ fontSize: '.85rem', color: '#9ca3af', margin: 0 }}>
+          Maximum absolu : <span style={{ color: '#fff', fontWeight: 600 }}>{eur(r.prix_reprise_max_absolu)}</span>
+        </p>
+      </div>
+
+      {/* Market prices */}
+      <div className="card" style={{ padding: 16 }}>
+        <p style={{ fontSize: '.75rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: '#6b7280', marginBottom: 12, marginTop: 0 }}>Prix du marché</p>
+        {[['Argus', r.prix_marche_argus], ['LeBonCoin', r.prix_marche_leboncoin], ['LaCaravane / LaCentrale', r.prix_marche_lacentrale]].map(([lbl, val]) => (
+          <div key={lbl} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0' }}>
+            <span style={{ color: '#9ca3af', fontSize: '.875rem' }}>{lbl}</span>
+            <span style={{ color: '#fff', fontWeight: 600 }}>{eur(val)}</span>
+          </div>
+        ))}
+        <div style={{ borderTop: '1px solid #2c2c2e', marginTop: 8, paddingTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ color: '#e5e7eb', fontWeight: 500 }}>Moyenne marché</span>
+          <span style={{ color: '#f97316', fontWeight: 800, fontSize: '1.15rem' }}>{eur(r.prix_marche_moyen)}</span>
+        </div>
+      </div>
+
+      {/* Repair costs */}
+      {r.frais_remise_en_etat?.length > 0 && (
+        <div className="card" style={{ padding: 16 }}>
+          <p style={{ fontSize: '.75rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: '#6b7280', marginBottom: 12, marginTop: 0 }}>Frais de remise en état</p>
+          {r.frais_remise_en_etat.map((f, i) => (
+            <div key={i} className="repair-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px' }}>
+              <span style={{ fontSize: '.875rem', color: '#d1d5db', flex: 1 }}>{f.poste}</span>
+              <span style={{ fontSize: '.85rem', fontWeight: 600, color: '#fff', marginLeft: 12, flexShrink: 0 }}>
+                {eur(f.montant_min)} – {eur(f.montant_max)}
+              </span>
+            </div>
+          ))}
+          <div style={{ borderTop: '1px solid #2c2c2e', marginTop: 8, paddingTop: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <span style={{ color: '#e5e7eb', fontWeight: 500, fontSize: '.875rem' }}>Total estimé</span>
+              <span style={{ color: '#f87171', fontWeight: 700 }}>{eur(r.total_frais_min)} – {eur(r.total_frais_max)}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ color: '#9ca3af', fontSize: '.875rem' }}>Marge professionnelle</span>
+              <span style={{ color: '#fbbf24', fontWeight: 600 }}>{eur(r.marge_professionnelle)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Points d'attention */}
+      {r.points_attention?.length > 0 && (
+        <div className="card" style={{ padding: 16 }}>
+          <p style={{ fontSize: '.75rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: '#6b7280', marginBottom: 10, marginTop: 0 }}>⚠️ Points d'attention</p>
+          {r.points_attention.map((pt, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, fontSize: '.875rem', color: '#d1d5db', padding: '3px 0' }}>
+              <span style={{ color: '#f97316', flexShrink: 0 }}>•</span>
+              <span>{pt}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Commentaire */}
+      {r.commentaire && (
+        <div className="card-sm" style={{ padding: 14 }}>
+          <p style={{ fontSize: '.8rem', color: '#9ca3af', fontStyle: 'italic', lineHeight: 1.6, margin: 0 }}>{r.commentaire}</p>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="no-print" style={{ display: 'flex', gap: 12 }}>
+        <button onClick={() => window.print()} className="btn-ghost" style={{ flex: 1, padding: '12px', fontSize: '.9rem' }}>🖨️ Exporter PDF</button>
+        <button onClick={onNew} className="btn-primary" style={{ flex: 1, padding: '12px', fontSize: '.9rem' }}>+ Nouvelle estimation</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── History ─────────────────────────────────────────────────────────────
+
+function History({ onLoad }) {
+  const [items, setItems] = useState([]);
+  useEffect(() => { setItems(getHistory()); }, []);
+
+  if (!items.length) return (
+    <div className="fade-in" style={{ textAlign: 'center', paddingTop: 64 }}>
+      <div style={{ fontSize: 48, marginBottom: 12 }}>📂</div>
+      <p style={{ color: '#6b7280', fontSize: '.9rem' }}>Aucune estimation enregistrée</p>
+      <p style={{ color: '#4b5563', fontSize: '.8rem', marginTop: 4 }}>Les 10 dernières estimations apparaîtront ici</p>
+    </div>
+  );
+
+  return (
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <p style={{ color: '#6b7280', fontSize: '.75rem', textAlign: 'right', margin: 0 }}>{items.length} / {MAX_H} estimations</p>
+      {items.map(entry => {
+        const d = new Date(entry.date);
+        const dt = d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' }) + ' ' +
+                   d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
+        return (
+          <button key={entry.id} onClick={() => onLoad(entry)} className="history-card" style={{ padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ fontWeight: 700, color: '#fff', fontSize: '.9rem', margin: 0 }}>
+                  {entry.vehicle.marque} {entry.vehicle.modele} {entry.vehicle.annee}
+                </p>
+                <p style={{ color: '#9ca3af', fontSize: '.78rem', margin: '2px 0 0' }}>{entry.vehicle.motorisation}</p>
+                <p style={{ color: '#f97316', fontFamily: 'monospace', fontSize: '.73rem', margin: '4px 0 0' }}>{entry.plate}</p>
+              </div>
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <p style={{ color: '#f97316', fontWeight: 800, fontSize: '.95rem', margin: 0 }}>{eur(entry.result.prix_reprise_conseille)}</p>
+                <p style={{ color: '#6b7280', fontSize: '.73rem', marginTop: 4 }}>{dt}</p>
+              </div>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── App ─────────────────────────────────────────────────────────────────
+
+function App() {
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem(SK_API) || '');
+  const [tab,    setTab]    = useState('estimate');
+  const [step,   setStep]   = useState('plate');
+  const [vehicle, setVeh]   = useState(null);
+  const [result,  setRes]   = useState(null);
+
+  const steps = ['plate', 'condition', 'result'];
+
+  function handleFound(v) { setVeh(v); setStep('condition'); }
+  function handleEstimate(res, veh) { setRes(res); setVeh(veh); setStep('result'); }
+  function handleNew() { setStep('plate'); setVeh(null); setRes(null); }
+  function handleHistLoad(e) { setVeh(e.vehicle); setRes(e.result); setStep('result'); setTab('estimate'); }
+  function handleLogout() {
+    if (confirm('Supprimer la clé API stockée ?')) { localStorage.removeItem(SK_API); setApiKey(''); }
+  }
+
+  if (!apiKey) return <ApiKeySetup onSave={setApiKey} />;
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0d0d0d' }}>
+      {/* Header */}
+      <header className="no-print" style={{ position: 'sticky', top: 0, zIndex: 10, background: 'rgba(13,13,13,.96)', backdropFilter: 'blur(12px)', borderBottom: '1px solid #2c2c2e' }}>
+        <div style={{ maxWidth: 520, margin: '0 auto', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: '1.5rem' }}>🏎</span>
+            <div>
+              <p style={{ color: '#fff', fontWeight: 800, fontSize: '.9rem', margin: 0, lineHeight: 1 }}>AutoReprise</p>
+              <p style={{ color: '#f97316', fontWeight: 700, fontSize: '.7rem', margin: 0 }}>Pro</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button onClick={() => setTab('estimate')} className={`tab-btn ${tab === 'estimate' ? 'active' : ''}`}>Estimation</button>
+            <button onClick={() => setTab('history')}  className={`tab-btn ${tab === 'history'  ? 'active' : ''}`}>Historique</button>
+            <button onClick={handleLogout} title="Réinitialiser clé API" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', marginLeft: 4, opacity: .5 }}>🔓</button>
+          </div>
+        </div>
+        {/* Step progress */}
+        {tab === 'estimate' && (
+          <div style={{ maxWidth: 520, margin: '0 auto', padding: '0 16px 8px', display: 'flex', gap: 5 }}>
+            {steps.map((s, i) => (
+              <div key={s} className={`step-bar ${steps.indexOf(step) >= i ? 'done' : 'todo'}`} style={{ flex: 1 }} />
+            ))}
+          </div>
+        )}
+      </header>
+
+      {/* Main */}
+      <main style={{ maxWidth: 520, margin: '0 auto', padding: '20px 16px 48px' }}>
+        {tab === 'estimate' && (
+          <>
+            {step === 'plate'     && <PlateInput onFound={handleFound} />}
+            {step === 'condition' && vehicle && <ConditionForm vehicle={vehicle} onEstimate={handleEstimate} apiKey={apiKey} onBack={() => setStep('plate')} />}
+            {step === 'result'    && result  && <EstimationResult result={result} vehicle={vehicle} onNew={handleNew} />}
+          </>
+        )}
+        {tab === 'history' && <History onLoad={handleHistLoad} />}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('app')).render(<App />);
+</script>
+</body>
+</html>
